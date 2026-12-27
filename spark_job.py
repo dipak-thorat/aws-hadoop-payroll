@@ -43,7 +43,9 @@ def transform(spark, raw, references):
 
 
 def read_csv(spark, path, names):
-    frame = spark.read.option("header", True).option("mode", "FAILFAST").csv(path)
+    # Check each header before mapping columns by position.
+    frame = (spark.read.option("header", True).option("enforceSchema", False)
+             .option("mode", "FAILFAST").csv(path))
     if frame.columns != names:
         raise ValueError("invalid columns")
     return frame

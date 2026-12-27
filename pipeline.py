@@ -58,6 +58,8 @@ def ingest(db, path):
             raise ValueError("schema mismatch")
         total = added = rejected = 0
         for total, raw in enumerate(reader, 1):
+            if None in raw or None in raw.values():
+                raise ValueError(f"schema mismatch at record {total}")
             reason = None
             try:
                 row = normalize(raw)

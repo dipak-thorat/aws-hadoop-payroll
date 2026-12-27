@@ -23,7 +23,7 @@ The second run prints replay for each input and preserves the report in report.d
 
 * Input uses the exact CSV header in data/full.csv. Use canonical UTC timestamps and numeric sequences. Monetary columns use integer minor units internally. The sample expects two decimal places.
 * A file digest protects against repeated delivery. The version ledger retains older corrections. Conflicting payloads at the same key, time and sequence stop the batch. A later valid timestamp wins, followed by numeric sequence.
-* The SQLite runner commits each file atomically. Mixed files retain invalid rows with reasons. An entirely invalid file rolls back. The Spark job checks the combined history and writes rejected rows separately.
+* The SQLite runner commits each file atomically. Missing or extra CSV fields roll back the local file. Rows with the correct shape but invalid values are quarantined with reasons. An entirely invalid file rolls back. The Spark job checks the combined history and writes rejected rows separately.
 * Both paths share contract.py, silver.sql and gold.sql. CI runs the local suite and compares Spark results to SQLite with Java 17, Python 3.11 and PySpark 3.5.6. Run `python check_spark.py` with those dependencies to reproduce the comparison.
 
 The employee and period form one key. The example assumes a single currency (INR) and pre-prorated earnings. Paid days are checked against calendar days. The inputs are illustrative and do not implement statutory withholding rules.

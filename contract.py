@@ -26,6 +26,8 @@ def normalize(raw):
         whole, _, fraction = row[name].partition(".")
         row[name] = int(whole) * 100 + int(fraction.ljust(2, "0"))
     period = datetime.strptime(row["period"], "%Y-%m")
+    if not re.fullmatch("[0-9]{1,2}", row["days_paid"]):
+        raise ValueError("invalid paid days")
     days = int(row["days_paid"])
     if period.strftime("%Y-%m") != row["period"] or not 0 <= days <= calendar.monthrange(period.year, period.month)[1]:
         raise ValueError("invalid pay period or days")
