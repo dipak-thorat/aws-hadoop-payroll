@@ -26,13 +26,95 @@ The CI benchmark compares the results of both query plans on each trial. Open th
 
 Run from the repository root with Python 3.11 and synthetic data. No cloud account is required for the local runner.
 
+### Check the Gold report
+
+Run this command from the repository root. It loads the synthetic files into a fresh SQLite database, prints Gold and tests the [walkthrough queries](PROJECT_FLOW.md). It does not change saved data.
+
+```bash
+python -u test_workflow_output.py
+```
+
+**Observed output**
+
+```text
+period | department_id | department | employees | paid_days | gross_cents | deductions_cents | net_cents
+2026-01 | D1 | Engineering | 2 | 54 | 8800000 | 1000000 | 7800000
+2026-01 | D2 | Operations | 1 | 31 | 1000000 | 100000 | 900000
+2026-02 | D1 | Engineering | 1 | 28 | 6000000 | 800000 | 5200000
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+OK
+```
+
+<details>
+<summary>Read the SQL and its result</summary>
+
+```sql
+SELECT * FROM gold ORDER BY period, department_id;
+```
+
+```text
+period | department_id | department | employees | paid_days | gross_cents | deductions_cents | net_cents
+2026-01 | D1 | Engineering | 2 | 54 | 8800000 | 1000000 | 7800000
+2026-01 | D2 | Operations | 1 | 31 | 1000000 | 100000 | 900000
+2026-02 | D1 | Engineering | 1 | 28 | 6000000 | 800000 | 5200000
+```
+
+</details>
+
+### Reproduce the local run
+
+These results use a clean checkout and Python 3.12. Amounts in cents use two decimal places. Runtime varies. The cloud workflow above describes the deployment design.
+
+Run the local suite, including the workflow output check
+
 ```bash
 python -m unittest -v
-python pipeline.py
+```
+
+**Observed output summary**
+
+```text
+Ran 21 tests in 0.056s
+
+OK
+```
+
+Load both input files
+
+```bash
 python pipeline.py
 ```
 
-The second run prints replay for each input and preserves the report in report.db. Inspect the bronze, batches, versions, silver and gold objects in SQLite. The audit tuple gives input rows, newly recorded versions, rejects and repeated versions. Use `python pipeline.py data/full.csv` in a fresh checkout to inspect the initial state before processing data/changes.csv. See [sample output](example.txt).
+**Observed output**
+
+```text
+data/full.csv (5, 3, 1, 1)
+data/changes.csv (2, 2, 0, 0)
+{"period": "2026-01", "department_id": "D1", "department": "Engineering", "employees": 2, "paid_days": 54, "gross_cents": 8800000, "deductions_cents": 1000000, "net_cents": 7800000}
+{"period": "2026-01", "department_id": "D2", "department": "Operations", "employees": 1, "paid_days": 31, "gross_cents": 1000000, "deductions_cents": 100000, "net_cents": 900000}
+{"period": "2026-02", "department_id": "D1", "department": "Engineering", "employees": 1, "paid_days": 28, "gross_cents": 6000000, "deductions_cents": 800000, "net_cents": 5200000}
+```
+
+Replay the same files
+
+```bash
+python pipeline.py
+```
+
+**Observed output**
+
+```text
+data/full.csv replay
+data/changes.csv replay
+{"period": "2026-01", "department_id": "D1", "department": "Engineering", "employees": 2, "paid_days": 54, "gross_cents": 8800000, "deductions_cents": 1000000, "net_cents": 7800000}
+{"period": "2026-01", "department_id": "D2", "department": "Operations", "employees": 1, "paid_days": 31, "gross_cents": 1000000, "deductions_cents": 100000, "net_cents": 900000}
+{"period": "2026-02", "department_id": "D1", "department": "Engineering", "employees": 1, "paid_days": 28, "gross_cents": 6000000, "deductions_cents": 800000, "net_cents": 5200000}
+```
+
+The second pipeline run prints replay for each input and preserves the report in report.db. Inspect the bronze, batches, versions, silver and gold objects in SQLite. The audit tuple gives input rows, newly recorded versions, rejects and repeated versions. Use `python pipeline.py data/full.csv` in a fresh checkout to inspect the initial state before processing data/changes.csv. See [sample output](example.txt).
 
 ## Correctness and recovery
 

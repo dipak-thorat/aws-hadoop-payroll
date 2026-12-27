@@ -14,7 +14,11 @@
 
 Diamonds show decisions, cylinders show storage and dashed arrows show retry paths. This design uses synthetic examples. Managed cloud services require separate validation.
 
+Run `python test_workflow_output.py` from the repository root to check the SQL results below against fresh synthetic data.
+
 ### Storage and consumers
+
+Spark checks department keys before writing rejects, employee detail and department totals. Silver is a temporary view. An operator must approve the totals before release. The local report verifies each department and month.
 
 RUN_ID identifies a new batch. OUT means S3_ROOT/report/RUN_ID. For example, a January report can use s3a://demo-bucket/payroll/report/run42/employees/period=2026-01/.
 
@@ -64,10 +68,22 @@ The [initial file](data/full.csv) contains E1 twice with identical January value
 For E1 the following Python example assumes `row` is a normalized January record.
 
 ```python
+import sqlite3
+
+with sqlite3.connect('file:report.db?mode=ro', uri=True) as db:
+    db.row_factory = sqlite3.Row
+    row = db.execute("SELECT * FROM silver WHERE employee_id='E1' AND period='2026-01'").fetchone()
 gross = row["basic"] + row["hra"] + row["allowance"]
 deductions = row["pf"] + row["tax"]
 net = gross - deductions
 assert (gross, deductions, net) == (6000000, 800000, 5200000)
+print(gross, deductions, net)
+```
+
+**Observed after the local load**
+
+```text
+6000000 800000 5200000
 ```
 
 In major units, 40,000 basic plus 15,000 housing allowance and 5,000 other allowance gives 60,000 gross. Subtract 4,800 and 3,200 to get **52,000 net**.
@@ -91,6 +107,15 @@ SELECT period, department_id, COUNT(*) AS employees,
 FROM silver
 GROUP BY period, department_id
 ORDER BY period, department_id;
+```
+
+**Observed SQLite output**
+
+```text
+period | department_id | employees | paid_days | net_cents
+2026-01 | D1 | 2 | 54 | 7800000
+2026-01 | D2 | 1 | 31 | 900000
+2026-02 | D1 | 1 | 28 | 5200000
 ```
 
 January D1 should return 7,800,000 cents. Its 54 days are summed across employees. The calendar limit applies to each employee separately. For example, 29 days in February 2026 would fail validation.
