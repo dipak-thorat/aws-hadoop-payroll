@@ -6,6 +6,13 @@
 
 Reconcile approved earnings, deductions and attendance by employee and month. Employee E1 has gross pay of 60,000.00 and net pay of 52,000.00. After a correction, January Engineering net pay totals 78,000.00.
 
+<!-- controls -->
+**24 local tests passed** · [Failure and recovery example](PROJECT_FLOW.md#release-controls) · [Test code](test_controls.py)
+
+Can an interrupted monthly close expose unapproved salaries? The local close stages immutable inputs and compares employee detail with department totals. It checks independently supplied net cents for every department and period before replacing the published snapshot and checkpoint together. A rejected batch can remain staged. Readers must query released. The masked_pay view redacts employee IDs but is not an access boundary.
+
+<!-- end controls -->
+
 ## Detailed workflow
 
 [![AWS Hadoop Payroll flowchart with decisions and recovery paths](workflow.svg)](workflow.svg)
@@ -77,7 +84,7 @@ python -m unittest -v
 **Observed output summary**
 
 ```text
-Ran 21 tests in 0.056s
+Ran 24 tests in 0.085s
 
 OK
 ```
@@ -127,10 +134,10 @@ The employee and period form one key. The example assumes a single currency (INR
 
 ## Hadoop runbook
 
-Use an isolated Linux cluster with Sqoop, Hive and the S3A connector. Prepare a read-only payroll_export view with the same field order as data/full.csv. The export is headerless and requires simple fields without embedded delimiters. Configure JDBC_URL, READ_USER, PASSWORD_FILE (protected HDFS URI), HIVE_URL, S3_ROOT and a unique RUN_ID. Run `bash import.sh` to copy a full snapshot and register an HDFS partition. For incremental operation, restrict the export view to a frozen modification window with an overlap. Retain old partitions for replay.
+Use an isolated Linux cluster with Sqoop, Hive and the S3A connector. Prepare a read-only payroll_export view with the same field order as data/full.csv. The export is headerless and requires simple fields without embedded delimiters. Configure JDBC_URL, READ_USER, PASSWORD_FILE (protected HDFS URI), HIVE_URL, S3_ROOT and a unique RUN_ID. Run `bash import.sh` to copy a full snapshot and register an HDFS partition. For incremental operation, set LOWER_UTC and UPPER_UTC to a frozen inclusive UTC window (YYYY-MM-DDTHH:MM:SSZ). Use a 48-hour overlap. Set APPROVED_PARQUET to independent control totals with the Gold schema. Retain old partitions for replay.
 
 ```bash
-spark-submit --master yarn --deploy-mode cluster --py-files contract.py,spark_job.py --files silver.sql,gold.sql payroll.py "$S3_ROOT/departments.csv" "$S3_ROOT/report/$RUN_ID"
+spark-submit --master yarn --deploy-mode cluster --py-files contract.py,spark_job.py,verify_pay.py --files silver.sql,gold.sql payroll.py "$S3_ROOT/departments.csv" "$S3_ROOT/report/$RUN_ID" "$APPROVED_PARQUET"
 ```
 
 Check employee count and gross less deductions against approved control totals before promoting this version or advancing the source window. Investigate failures using YARN logs. The HDFS path is the Hive source. DistCp maintains a separate S3 copy.

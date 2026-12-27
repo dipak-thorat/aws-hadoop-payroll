@@ -29,6 +29,28 @@ try:
         persisted = spark.read.parquet(dest + "/report").select(*gold.columns)
         if sorted(tuple(r) for r in persisted.collect()) != sorted(db.execute("SELECT * FROM gold")):
             raise RuntimeError("Payroll changed during partitioned Parquet round trip")
+        from verify_pay import verify
+        detail = silver.selectExpr("*","basic+hra+allowance AS gross_cents",
+                                   "basic+hra+allowance-pf-tax AS net_cents")
+        detail.write.partitionBy("period").parquet(dest + "/employees")
+        gold.write.partitionBy("period").parquet(dest + "/departments")
+        gold.write.parquet(dest + "/approved")
+        verify(spark, dest, dest + "/approved")
+        from pyspark.sql import functions as F
+        # Compare the same monthly query with and without partition directories.
+        gold.write.parquet(dest + "/flat")
+        for path in ("flat", "departments"):
+            monthly = spark.read.parquet(dest + "/" + path).filter("period='2026-01'")
+            monthly.explain("formatted")
+            if monthly.agg(F.sum("net_cents")).first()[0] != 8700000:
+                raise AssertionError("monthly totals differ")
+        import pathlib
+        compact = dest + "/compact"
+        spark.read.parquet(dest + "/departments").coalesce(1).write.partitionBy("period").parquet(compact)
+        if spark.read.parquet(compact).count() != gold.count():
+            raise AssertionError("compaction changed count")
+        print("Parquet file counts", [len(list((pathlib.Path(dest) / p).rglob("*.parquet")))
+                                      for p in ("departments", "compact")])
     from spark_capture import capture
     capture(spark, gold)
 finally:

@@ -128,3 +128,52 @@ January D1 should return 7,800,000 cents. Its 54 days are summed across employee
 - **Scale.** Inspect mapper duration, Hive partitions scanned, window shuffle and output file sizes. One mapper limits source pressure but may become the bottleneck. Track rejects separately from repeat records.
 
 [Reference tests](test_pipeline.py) and [operational checks](test_operations.py) provide further examples. Any future monitoring screenshots should exclude personal identifiers and individual compensation.
+
+<!-- controls -->
+## Release controls
+
+### Can an interrupted monthly close expose unapproved salaries?
+
+The local close stages immutable inputs and compares employee detail with department totals. It checks independently supplied net cents for every department and period before replacing the published snapshot and checkpoint together. A rejected batch can remain staged. Readers must query released. The masked_pay view redacts employee IDs but is not an access boundary.
+
+[Incremental close](month_close.py) · [Spark approval](verify_pay.py) · [Import window](import.sh)
+
+```bash
+python test_controls.py
+```
+
+**Observed local output** · Python 3.12, synthetic data. Timing varies.
+
+```text
+test_hold_unapproved (__main__.Controls.test_hold_unapproved) ... ok
+test_mask (__main__.Controls.test_mask) ... ok
+test_restart (__main__.Controls.test_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.015s
+
+OK
+```
+
+Supply a new run ID and frozen inclusive bounds using the previous checkpoint minus 48 hours. A caller can calculate these with window after the first close. In Spark, APPROVED_PARQUET must contain period, department_id, employees, paid_days, gross_cents, deductions_cents and net_cents. Only consume a report after OUT/_approval has a completed JSON write. Restrict employee detail to payroll staff. The approved reference in CI is a synthetic fixture.
+
+Hadoop keeps the active files on HDFS, the partition metadata in Hive and a backup in S3. A lakehouse alternative would keep the source objects in S3, register the catalog there and merge by employee and period in Delta. That avoids a separate HDFS backup step but introduces transaction-log maintenance and different access policies. The CI example compares monthly scans and Parquet file counts. Coalescing to one writer is only a small-data experiment.
+
+
+Use a fresh SQLite file for the two closes. Each tuple gives the released timestamp and combined net cents across the approved periods.
+
+```bash
+python month_close.py close.db data/full.csv data/initial_controls.json
+```
+
+```text
+('2026-02-01T12:00:00Z', 8600000)
+```
+
+```bash
+python month_close.py close.db data/changes.csv data/final_controls.json
+```
+
+```text
+('2026-02-02T12:00:00Z', 13900000)
+```
