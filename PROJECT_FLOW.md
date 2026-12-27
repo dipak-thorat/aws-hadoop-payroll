@@ -1,0 +1,77 @@
+# Hadoop payroll | Why a new month must keep the prior payslip
+
+[Overview](README.md) · [Import script](import.sh) · [Hive table](raw.sql) · [Spark payroll job](payroll.py)
+
+**Business rule.** The reporting grain is one employee per pay period. A January correction replaces January values. February creates another record for the same employee. Keying on employee alone would erase January pay.
+
+**Scope.** This design reconciles synthetic, already prorated components. The source supplies provident fund and tax deductions. The job does not calculate statutory rates or prorate the amounts a second time.
+
+## 1. Follow the data
+
+```mermaid
+flowchart TD
+    A["Relational payroll_export view"] --> B["Sqoop full import"]
+    B --> C["HDFS raw folder by run ID"]
+    C --> D["DistCp backup to S3"]
+    D -->|Copy succeeds| E["Register HDFS partition in Hive"]
+    E --> F["Read payroll history with Spark"]
+    F -->|Malformed pay| G["Rejected rows"]
+    F -->|Valid versions| H["Rank by employee and period"]
+    I["Department reference"] --> J["Validate and join department"]
+    H --> J
+    J --> K["Employee gross and net"]
+    J --> L["Monthly department totals"]
+```
+
+1. [import.sh](import.sh) selects eleven columns in a fixed order with one Sqoop mapper. A fresh run ID isolates the headerless extract under `/payroll/raw/`. The source contract requires comma-safe fields and canonical UTC timestamps.
+2. DistCp copies the batch to S3. Beeline registers its HDFS path as a `batch_path` partition in [payroll_history](raw.sql). The backup and the Hive location serve different purposes.
+3. [payroll.py](payroll.py) reads Hive history and [the department lookup](data/departments.csv). The CSV path in [spark_job.py](spark_job.py) offers a separate way to demonstrate the transformation with headered fixtures.
+4. [The contract](contract.py) converts monetary strings to integer cents, checks calendar days and rejects negative net pay. A missing or duplicate department mapping must be resolved before reporting.
+5. [Silver SQL](silver.sql) selects the latest version per employee and period. The job writes employee and department Parquet outputs partitioned by period, with rejects stored separately.
+
+## 2. Work through the pay calculation
+
+The [initial file](data/full.csv) contains E1 twice with identical January values. Keep one copy. E4 has an invalid basic amount. The three valid employee-period keys are E1, E2 and E3 for January.
+
+For E1 the following Python example assumes `row` is a normalized January record.
+
+```python
+gross = row["basic"] + row["hra"] + row["allowance"]
+deductions = row["pf"] + row["tax"]
+net = gross - deductions
+assert (gross, deductions, net) == (6000000, 800000, 5200000)
+```
+
+In major units, 40,000 basic plus 15,000 housing allowance and 5,000 other allowance gives 60,000 gross. Subtract 4,800 and 3,200 to get **52,000 net**.
+
+[The changes](data/changes.csv) raise E2's January basic by 1,000, taking net pay from 25,000 to 26,000. E1 also receives a February payment. Four employee-period keys now contribute to three department summaries.
+
+| Period | Department | Employees | Paid days | Gross | Deductions | Net |
+|---|---|---:|---:|---:|---:|---:|
+| 2026-01 | Engineering | 2 | 54 | 88,000 | 10,000 | 78,000 |
+| 2026-01 | Operations | 1 | 31 | 10,000 | 1,000 | 9,000 |
+| 2026-02 | Engineering | 1 | 28 | 60,000 | 8,000 | 52,000 |
+
+## 3. Check the report
+
+This Spark SQL uses the normalized Silver view. Compare its net cents with [the department aggregation](gold.sql) after joining the lookup.
+
+```sql
+SELECT period, department_id, COUNT(*) AS employees,
+       SUM(days_paid) AS paid_days,
+       SUM(basic + hra + allowance - pf - tax) AS net_cents
+FROM silver
+GROUP BY period, department_id
+ORDER BY period, department_id;
+```
+
+January D1 should return 7,800,000 cents. Its 54 days are summed across employees. The calendar limit applies to each employee separately. For example, 29 days in February 2026 would fail validation.
+
+## 4. Recovery and monitoring plan
+
+- **Copy interrupted.** Verify the raw batch and backup before registering the Hive partition. Avoid importing into an existing target directory.
+- **Conflicting version.** If two payloads share employee, period, modification time and sequence, request a corrected version. Arbitrary ordering could change a payslip.
+- **Partial output.** Preserve the prior complete report. Write a new output path and reconcile employee counts, gross, deductions and net per period before promoting it.
+- **Scale.** Inspect mapper duration, Hive partitions scanned, window shuffle and output file sizes. One mapper limits source pressure but may become the bottleneck. Track rejects separately from repeat records.
+
+[Reference tests](test_pipeline.py) and [operational checks](test_operations.py) provide further examples. Any future monitoring screenshots should exclude personal identifiers and individual compensation.

@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/thoratdataengineer-gif/aws-hadoop-payroll/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thoratdataengineer-gif/aws-hadoop-payroll/actions/workflows/ci.yml)
 
+**[Project flow and worked example](PROJECT_FLOW.md)** · Trace a January salary correction and a February payment through Hive and Spark.
+
 Reconcile approved earnings, deductions and attendance by employee and month. Employee E1 has gross pay of 60,000.00 and net pay of 52,000.00. After a correction, January Engineering net pay totals 78,000.00.
 
 ```mermaid
