@@ -8,20 +8,46 @@
 
 ## 1. Follow the data
 
-```mermaid
-flowchart TD
-    A["Relational payroll_export view"] --> B["Sqoop full import"]
-    B --> C["HDFS raw folder by run ID"]
-    C --> D["DistCp backup to S3"]
-    D -->|Copy succeeds| E["Register HDFS partition in Hive"]
-    E --> F["Read payroll history with Spark"]
-    F -->|Malformed pay| G["Rejected rows"]
-    F -->|Valid versions| H["Rank by employee and period"]
-    I["Department reference"] --> J["Validate and join department"]
-    H --> J
-    J --> K["Employee gross and net"]
-    J --> L["Monthly department totals"]
-```
+Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+
+### 1. Import and register a payroll batch
+
+[![Import and register a payroll batch, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+
+[Open full size](workflow-1.svg) · [Read the code](import.sh)
+
+### 2. Calculate employee pay
+
+[![Calculate employee pay, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
+
+[Open full size](workflow-2.svg) · [Read the code](payroll.py)
+
+### 3. Reconcile and publish monthly pay
+
+[![Reconcile and publish monthly pay, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
+
+[Open full size](workflow-3.svg) · [Read the code](gold.sql)
+
+<details>
+<summary>Read all 15 steps as text</summary>
+
+1. **MySQL export view** — Read the approved payroll_export columns in a fixed order. *Contract* — Amounts are already prorated. The source supplies tax and provident fund.
+2. **Prepare the import** — Choose a fresh run ID and an S3A backup root. *Stop* — Invalid identifiers or missing credentials stop the import before data moves.
+3. **Sqoop to HDFS** — Use one mapper to write headerless rows to /payroll/raw/RUN_ID. *Trade-off* — One reader limits source pressure. Check import duration before adding mappers.
+4. **DistCp succeeded?** — Copy the HDFS batch to the separate S3 backup path. *No • stop* — Inspect the partial backup and original batch before registering a partition.
+5. **Beeline and Hive** — Register the HDFS location in the external payroll_history table. *Partition* — raw.sql uses batch_path. The Hive read still points to HDFS after the backup.
+6. **Spark on YARN** — Read registered Hive batches and the department CSV. *Input* — Retain history for corrections. Keep batch_path for tracing rejected input.
+7. **Validate period and days** — Check the UTC timestamp and calendar limit for each employee. *Reject* — February 2026 allows 28 days. A value of 29 fails validation.
+8. **Normalize components** — Convert basic, HRA, allowance, PF and tax to integer cents. *Reject* — Keep bad amounts and negative net pay out of payroll. E4 has a malformed basic amount.
+9. **Unique version?** — Deduplicate identical rows and compare employee, month, time and sequence. *No • stop* — If payloads differ at the same version, request a corrected source record.
+10. **Rank each payslip** — Partition by employee and period. Use the latest time and sequence. *Example* — E2 January net changes from 25,000 to 26,000. E1 February is a separate payslip.
+11. **Department keys valid?** — Check blank values, duplicate keys and missing departments. *No • stop* — Repair the department lookup so the join cannot drop or multiply pay.
+12. **Calculate employee totals** — Add basic, HRA and allowance. Subtract PF and tax to obtain net. *Example* — E1 January has 60,000 gross and 8,000 deductions, leaving 52,000 net.
+13. **Aggregate by department** — Sum days, gross, deductions and net by department and month. *Sample result* — January Engineering has 2 employees and 54 paid days. 88,000 less 10,000 gives 78,000.
+14. **Write Parquet outputs** — Partition employees and departments by period. Save rejects separately. *Recovery* — If a write fails, retain the last complete report and use a fresh output path.
+15. **Approve monthly close** — Compare employee counts and pay totals to approved controls. *Release plan* — Promote only after approval. Use YARN logs and the run ID to trace discrepancies.
+
+</details>
 
 1. [import.sh](import.sh) selects eleven columns in a fixed order with one Sqoop mapper. A fresh run ID isolates the headerless extract under `/payroll/raw/`. The source contract requires comma-safe fields and canonical UTC timestamps.
 2. DistCp copies the batch to S3. Beeline registers its HDFS path as a `batch_path` partition in [payroll_history](raw.sql). The backup and the Hive location serve different purposes.
