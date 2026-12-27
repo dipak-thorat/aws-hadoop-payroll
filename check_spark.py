@@ -22,5 +22,14 @@ try:
             raise AssertionError((table, actual, expected))
     if rejects.count() != 1:
         raise AssertionError("reject count")
+    import tempfile
+    with tempfile.TemporaryDirectory() as dest:
+        spark.conf.set("spark.sql.sources.partitionColumnTypeInference.enabled", "false")
+        gold.write.partitionBy("period").parquet(dest + "/report")
+        persisted = spark.read.parquet(dest + "/report").select(*gold.columns)
+        if sorted(tuple(r) for r in persisted.collect()) != sorted(db.execute("SELECT * FROM gold")):
+            raise RuntimeError("Payroll changed during partitioned Parquet round trip")
+    from spark_capture import capture
+    capture(spark, gold)
 finally:
     spark.stop()

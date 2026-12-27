@@ -7,3 +7,8 @@ output/
 spark-warehouse/
 metastore_db/
 *.log
+.terraform/
+*.tfstate*
+*.tfvars*
+*.tfplan
+spark-evidence/
