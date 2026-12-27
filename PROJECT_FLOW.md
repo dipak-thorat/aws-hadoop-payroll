@@ -8,25 +8,27 @@
 
 ## 1. Follow the data
 
-Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+[![AWS Hadoop Payroll flowchart with decisions and recovery paths](workflow.svg)](workflow.svg)
 
-### 1. Import and register a payroll batch
+[Open the full-size flowchart](workflow.svg) · [import.sh](import.sh) · [payroll.py](payroll.py) · [gold.sql](gold.sql)
 
-[![Import and register a payroll batch, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+Diamonds show decisions, cylinders show storage and dashed arrows show retry paths. This design uses synthetic examples. Managed cloud services require separate validation.
 
-[Open full size](workflow-1.svg) · [Read the code](import.sh)
+### Storage and consumers
 
-### 2. Calculate employee pay
+RUN_ID identifies a new batch. OUT means S3_ROOT/report/RUN_ID. For example, a January report can use s3a://demo-bucket/payroll/report/run42/employees/period=2026-01/.
 
-[![Calculate employee pay, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
-
-[Open full size](workflow-2.svg) · [Read the code](payroll.py)
-
-### 3. Reconcile and publish monthly pay
-
-[![Reconcile and publish monthly pay, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
-
-[Open full size](workflow-3.svg) · [Read the code](gold.sql)
+| Handoff | Writer | Location and format | Reader and purpose |
+|---|---|---|---|
+| Extract | MySQL payroll_export view | Relational payroll rows | Sqoop reads a fixed column order over JDBC using one mapper. |
+| Raw | Sqoop | HDFS /payroll/raw/RUN_ID · headerless comma-separated text | DistCp copies the batch to S3 before Hive registration. |
+| Backup | DistCp | S3_ROOT/raw/RUN_ID · original text files | Operations can restore the batch. Normal Spark reads use HDFS through Hive. |
+| Catalog | Beeline partition registration | Hive payroll_history · external TEXTFILE partition batch_path | payroll.py reads all registered partitions on YARN and retains batch provenance. |
+| Silver | PySpark validation and silver.sql | Temporary Spark view silver · one revision per employee and month | gold.sql reads the view. The employee report uses the same DataFrame. No Silver file is created. |
+| Lookup | Department owner | S3_ROOT/departments.csv · headered CSV | Spark checks for unique department IDs and missing links before reporting. |
+| Rejects | payroll.py | OUT/rejected/ · Parquet | Payroll reviewers can investigate invalid monthly days, pay or deductions. |
+| Employee detail | PySpark | OUT/employees/period=YYYY-MM/ · Parquet | Payroll staff can verify gross pay and net pay after PF and tax for one employee. |
+| Gold | gold.sql and payroll.py | OUT/departments/period=YYYY-MM/ · Parquet | Finance can reconcile monthly days and totals. January D1 has 88,000 gross less 10,000 deductions, giving 78,000 net. |
 
 <details>
 <summary>Read all 15 steps as text</summary>

@@ -8,25 +8,13 @@ Reconcile approved earnings, deductions and attendance by employee and month. Em
 
 ## Detailed workflow
 
-Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+[![AWS Hadoop Payroll flowchart with decisions and recovery paths](workflow.svg)](workflow.svg)
 
-### 1. Import and register a payroll batch
+[Open the full-size flowchart](workflow.svg) · [import.sh](import.sh) · [payroll.py](payroll.py) · [gold.sql](gold.sql)
 
-[![Import and register a payroll batch, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+Diamonds show decisions, cylinders show storage and dashed arrows show retry paths. This design uses synthetic examples. Managed cloud services require separate validation.
 
-[Open full size](workflow-1.svg) · [Read the code](import.sh)
-
-### 2. Calculate employee pay
-
-[![Calculate employee pay, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
-
-[Open full size](workflow-2.svg) · [Read the code](payroll.py)
-
-### 3. Reconcile and publish monthly pay
-
-[![Reconcile and publish monthly pay, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
-
-[Open full size](workflow-3.svg) · [Read the code](gold.sql)
+[Storage and consumers](PROJECT_FLOW.md#storage-and-consumers)
 
 ## Performance and operations
 
