@@ -1,0 +1,5 @@
+data/full.csv (5, 3, 1, 1)
+data/changes.csv (2, 2, 0, 0)
+{"period": "2026-01", "department_id": "D1", "department": "Engineering", "employees": 2, "paid_days": 54, "gross_cents": 8800000, "deductions_cents": 1000000, "net_cents": 7800000}
+{"period": "2026-01", "department_id": "D2", "department": "Operations", "employees": 1, "paid_days": 31, "gross_cents": 1000000, "deductions_cents": 100000, "net_cents": 900000}
+{"period": "2026-02", "department_id": "D1", "department": "Engineering", "employees": 1, "paid_days": 28, "gross_cents": 6000000, "deductions_cents": 800000, "net_cents": 5200000}
