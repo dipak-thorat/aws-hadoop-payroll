@@ -1,6 +1,6 @@
 # Monthly payroll reconciliation on Hadoop
 
-[![CI](https://github.com/thoratdataengineer-gif/aws-hadoop-payroll/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thoratdataengineer-gif/aws-hadoop-payroll/actions/workflows/ci.yml)
+[![CI](https://github.com/dipak-thorat/aws-hadoop-payroll/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dipak-thorat/aws-hadoop-payroll/actions/workflows/ci.yml)
 
 **[Project flow and worked example](PROJECT_FLOW.md)** · Trace a January salary correction and a February payment through Hive and Spark.
 
